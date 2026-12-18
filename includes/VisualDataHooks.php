@@ -274,7 +274,7 @@ class VisualDataHooks implements
 	public static function onJsonFormsGetLatestResource( &$titleText, &$filePath ) {
 		// import file from extension data folder
 		if ( strpos( $filePath, 'VisualData' ) !== false ) {
-			$filePath = str_replace( 'extensions/VisualData', 'extensions/VisualData',
+			$filePath = str_replace( 'extensions/JsonForms', 'extensions/VisualData',
 				$filePath );
 		}
 	}

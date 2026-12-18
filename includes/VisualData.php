@@ -253,7 +253,6 @@ class VisualData {
 			return false;
 		}
 
-		// $params['format'] = 'template';
 		$className = $GLOBALS['wgVisualDataResultPrinterClasses'][$params['format']];
 		$class = "MediaWiki\Extension\VisualData\ResultPrinters\\{$className}";
 
