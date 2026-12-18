@@ -53,7 +53,7 @@ class VisualData {
 	 */
 	public static function parserFunctionQuery( Parser $parser, ...$argv ) {
 		$parserOutput = $parser->getOutput();
-		// $parserOutput->setExtensionData( 'jsonforms', true );
+		$parserOutput->setExtensionData( 'visualdata-queries', true );
 
 		$context = RequestContext::getMain();
 		$output = $context->getOutput();
@@ -72,7 +72,7 @@ class VisualData {
 
 		if ( empty( $argv[0] ) ) {
 			return $functionReturn(
-				self::printError(
+				\JsonForms::printError(
 					$parserOutput,
 					'visualdata-parserfunction-error-no-query-name',
 				),
@@ -98,11 +98,12 @@ class VisualData {
 		// default options merged with inline options
 		$allParameters = $parametersProcessor->getOptions();
 
+
 		$formDescriptor = \JsonForms::getSourceSchema( $queryName, 'VisualDataQuery' );
 
 		if ( !$formDescriptor ) {
 			return $functionReturn(
-				self::printError(
+				\JsonForms::printError(
 					$parserOutput,
 					'jsonforms-parserfunction-error-no-form',
 				),
@@ -113,14 +114,18 @@ class VisualData {
 
 		if ( empty( $formDescriptor->schema ) ) {
 			return $functionReturn(
-				self::printError(
+				\JsonForms::printError(
 					$parserOutput,
 					'jsonforms-parserfunction-error-no-schema',
 				),
 			);
 		}
 
-		$params = json_decode( json_encode( $formDescriptor ), 2 );
+		$params = json_decode( json_encode( $formDescriptor ), true );
+
+		$query = $context->getRequest()->getQueryValues();
+		$params['limit'] = $query['limit'] ?? $params['limit'];
+		$params['offset'] = $query['offset'] ?? $params['offset'];
 
 		$errors_ = [];
 		$resultPrinter = self::prepareResults(
@@ -138,11 +143,25 @@ class VisualData {
 		
 		$isHtml = $resultPrinter->isHtml();
 
+		$parserOutput->addModules( [
+			'ext.JsonForms.infobox',
+			'ext.VisualData.Common'
+		] );
+	
 		if ( count( $resultPrinter->getModules() ) ) {
 			$parserOutput->addModules( $resultPrinter->getModules() );
 		}
 
-		return [ $results, 'isHTML' => $isHtml ];
+		$ret = HtmlClass::rawElement(
+			'div',
+			[
+				'class' => 'visualdata-page-query',
+				'data-params' => json_encode( $params )
+			],
+			$results
+		);
+
+		return [ $ret, 'isHTML' => $isHtml ];
 	}
 
 	/**
@@ -158,8 +177,6 @@ class VisualData {
 		$params,
 		&$errors = []
 	) {
-	
-	
 /*
 [conditions] => Array
                 (
@@ -203,9 +220,8 @@ class VisualData {
 				]
 			}
 		]
-		
-                
             */
+
 		if ( empty( $params['schema'] ) ) {
 			$errors[] = 'no schema';
 			return false;
@@ -237,7 +253,7 @@ class VisualData {
 			return false;
 		}
 
-		$params['format'] = 'template';
+		// $params['format'] = 'template';
 		$className = $GLOBALS['wgVisualDataResultPrinterClasses'][$params['format']];
 		$class = "MediaWiki\Extension\VisualData\ResultPrinters\\{$className}";
 
@@ -253,7 +269,7 @@ class VisualData {
 		// $res = $queryProcessor->getResultsTree();
 		// print_r($res);
 		// exit;
-		return new $class( $parser, $user, $context->getOutput(), $queryProcessor, $params );
+		return new $class( $parser, $user, $context, $queryProcessor, $params );
 	}
 
 	/**

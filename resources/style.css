@@ -1,0 +1,52 @@
+.visualdata-pager-table-nested {
+	border: none;
+}
+
+.visualdata-pager-table-nested td,
+.visualdata-pager-table-nested th {
+	border: none;
+}
+
+/* Table: horizontal rules only */
+.visualdata-pager-table-nested {
+	border-collapse: collapse;
+	border: none;
+	text-align: left;
+}
+
+/* Rows: line below each row */
+.visualdata-pager-table-nested tr {
+	border-bottom: 1px solid #c8ccd1;
+}
+
+/* Cells: no borders, no background, left-aligned */
+.visualdata-pager-table-nested td,
+.visualdata-pager-table-nested th {
+	border: none;
+	border-left: none;
+	border-right: none;
+	border-top: none;
+	background: transparent;
+	text-align: left;
+	vertical-align: top;
+	padding: 4px 8px;
+}
+
+/* Optional: drop the last row's bottom border */
+.visualdata-pager-table-nested tbody tr:last-child {
+	border-bottom: none;
+}
+
+/* Optional: label column narrower / muted */
+.visualdata-pager-table-nested th.visualdata-pager-row-label {
+	color: #333;
+	font-weight: bold;
+	width: 1%;
+	white-space: nowrap;
+}
+
+.visualdata-page-query .oo-ui-toolbar-position-top > .oo-ui-toolbar-bar {
+	border-bottom: none;
+	box-shadow: none;
+}
+

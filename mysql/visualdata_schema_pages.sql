@@ -13,8 +13,11 @@ CREATE TABLE IF NOT EXISTS /*_*/visualdata_schema_pages (
 --
 -- Indexes
 --
+
 ALTER TABLE /*_*/visualdata_schema_pages
-	ADD PRIMARY KEY (`id`);
+	ADD PRIMARY KEY (`id`),
+	ADD UNIQUE KEY `idx_schema_pages_schema_page` (`schema_id`, `page_id`),
+	ADD KEY `idx_schema_pages_page` (`page_id`);
 
 --
 -- AUTO_INCREMENT

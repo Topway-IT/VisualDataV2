@@ -114,7 +114,7 @@ class SpecialVisualDataManage extends SpecialPage {
 			'oojs-ui.styles.icons-editing-core',
 		] );
 
-		$this->addNavigationLinks( $par );
+		$this->addNavigationLinks( $this->par );
 
 		$out->addWikiMsg(
 			'visualdata-special-browse-' . $this->par . '-description',
@@ -197,6 +197,7 @@ class SpecialVisualDataManage extends SpecialPage {
 				// those of the host schema
 				$config = new stdClass();
 				$config->schema = json_encode( $innerSchema );
+				$config->schemaName = 'VisualData/AskQuery';
 
 				$jsonForm->properties->editor->{'x-input-config'} = $config;
 				break;
@@ -231,6 +232,8 @@ class SpecialVisualDataManage extends SpecialPage {
 				$formData = new stdClass();
 				$formData->schema = $jsonForm;
 				$formData->schemaName = 'VisualData/AskQuery';
+				$formData->schemaName = 'Core/SimpleFormUI';
+		
 				$formDescriptor->inline_css = 'width:calc(100% - 24px); min-width: 0';
 
 				$formDescriptor->editor_options->debug = false;
@@ -258,7 +261,7 @@ class SpecialVisualDataManage extends SpecialPage {
 				);
 
 				$out->addModules( 'ext.JsonForms.ManageSchemas' );
-				$out->addModules( 'ext.VisualData.AskQuery' );
+				$out->addModules( 'ext.VisualData.BuildQuery' );
 
 				\JsonForms::addJsConfigVars( $out );
 
@@ -341,7 +344,7 @@ class SpecialVisualDataManage extends SpecialPage {
 	protected function addNavigationLinks( $pageType ) {
 		$linkDefs = [
 			'queries' => 'VisualDataManage/Queries',
-			'data' => 'VisualDataManage/Data',
+			// 'data' => 'VisualDataManage/Data',
 		];
 
 		$links = [];

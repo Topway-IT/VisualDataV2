@@ -19,7 +19,7 @@
  * @file
  * @ingroup extensions
  * @author thomas-topway-it <support@topway.it>
- * @copyright Copyright ©2023, https://wikisphere.org
+ * @copyright Copyright ©2026, https://wikisphere.org
  */
 
 namespace MediaWiki\Extension\VisualData\ResultPrinters;
@@ -41,6 +41,7 @@ class TemplateResultPrinter extends ResultPrinter {
 	 * @inheritDoc
 	 */
 	public function getResults() {
+		// $results = $this->queryProcessor->getResults();
 		$results = $this->queryProcessor->getResultsTree();
 		return $this->processResults( $results );
 	}
@@ -74,8 +75,18 @@ class TemplateResultPrinter extends ResultPrinter {
 			],
 		];
 
+		$templateParams = $this->params['template'] ?? [];
+
+		// set as root template name the query name,
+		// instead of the schema name
+		if ( empty( $templateParams['name'] ) ) {
+			$templateParams['name'] = $this->params['name'];
+		}
+
+		$templateParams['template'] = $templateParams['name'];
+
 		$parametersProcessor = new ParametersProcessor( [], $formSchema );
-		$parametersProcessor->buildOptionsSchema( $this->params );
+		$parametersProcessor->buildOptionsSchema( $templateParams );
 		$allParameters = $parametersProcessor->getOptions();
 
 		return $allParameters;
@@ -94,6 +105,9 @@ class TemplateResultPrinter extends ResultPrinter {
 
 		$allParameters = $this->initializeTemplateRender();
 		$schemaMetadata = $this->queryProcessor->getSchemaMetadata();
+		$processedSchema = $schemaMetadata && isset( $schemaMetadata['processedSchema'] )
+			? $schemaMetadata['processedSchema']
+			: null;
 
 		$ret = [];
 		foreach ( $results as $value ) {
@@ -105,7 +119,10 @@ class TemplateResultPrinter extends ResultPrinter {
 			// $slotMetadata = JsonForms::getMetadata( $wikiPage_, $allParameters['slot'] );
 			$templateRender = new TemplateRender( $this->user, $value['title'], $allParameters );
 
-			$templateRender->setSchemaMap( $schemaMetadata['processedSchema'] );
+			if ( $processedSchema ) {
+				$templateRender->setSchemaMap( $processedSchema );
+			}
+
 			$templateRender->setJsonPaths( $value['metadata']['pathToJsonPath'] );
 
 			$templateRender->setParser( $this->parser );

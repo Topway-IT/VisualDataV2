@@ -1,7 +1,7 @@
 {
 	"name": "VisualData",
 	"author": "thomas-topway-it",
-	"version": "2.0.4",
+	"version": "2.0.5",
 	"url": "https://www.mediawiki.org/wiki/Extension:VisualData",
 	"descriptionmsg": "VisualData-extension-desc",
 	"license-name": "GPL-2.0-or-later",
@@ -39,7 +39,8 @@
 		"VisualDataHooks": "includes/VisualDataHooks.php",
 		"VisualDataJsonDataContentHandler": "includes/content/VisualDataJsonDataContentHandler.php",
 		"VisualDataJsonDataContent": "includes/content/VisualDataJsonDataContent.php",
-		"SpecialVisualDataManage": "includes/specials/SpecialVisualDataManage.php"
+		"SpecialVisualDataManage": "includes/specials/SpecialVisualDataManage.php",
+		"VisualDataApiQuery": "includes/api/VisualDataApiQuery.php"
 	},
 	"AutoloadNamespaces": {
 		"MediaWiki\\Extension\\VisualData\\": "includes/classes/",
@@ -58,9 +59,11 @@
 		"BeforePageDisplay": "main",
 		"OutputPageParserOutput": "main",
 		"ParserFirstCallInit": "main",
-		"MediaWikiServices": "VisualDataHooks::onMediaWikiServices",
-		"JsonForms::FormSubmitBeforeProcess": "VisualDataHooks::onFormSubmitBeforeProcess",
-		"JsonForms::FormSubmitBeforeSave": "VisualDataHooks::onFormSubmitBeforeSave",
+		"MediaWikiServices": "main",
+		"RejectParserCacheValue": "main",	
+		"JsonForms::GetLatestResource": "VisualDataHooks::onJsonFormsGetLatestResource",
+		"JsonForms::FormSubmitBeforeProcess": "VisualDataHooks::onJsonFormsFormSubmitBeforeProcess",
+		"JsonForms::FormSubmitBeforeSave": "VisualDataHooks::onJsonFormsFormSubmitBeforeSave",
 		"JsonForms::FormSubmitSuccess": "VisualDataHooks::onJsonFormsFormSubmitSuccess"
 	},
 	"SpecialPages": {
@@ -68,6 +71,7 @@
 		"VisualDataManageQueries": "MediaWiki\\Extension\\VisualData\\Specials\\ManageQueries"
 	},
 	"APIModules": {
+		"visualdataquery": "VisualDataApiQuery"		
 	},
 	"namespaces": [
 		{
@@ -142,7 +146,25 @@
 			"messages": [
 			]
 		},
-		"ext.VisualData.AskQuery": {
+		"ext.VisualData.PageQueries": {
+			"position": "top",
+			"localBasePath": "resources",
+			"remoteExtPath": "VisualData/resources",
+			"scripts": [
+				"VisualDataPageQueries.js"
+			],
+			"styles": [
+			],
+			"dependencies": [
+				"oojs-ui-core",
+				"oojs-ui-widgets",
+				"oojs-ui-toolbars"
+			],
+			"messages": [
+				"visualdata-page-query-popup-button-message"
+			]
+		},
+		"ext.VisualData.BuildQuery": {
 			"position": "top",
 			"localBasePath": "resources",
 			"remoteExtPath": "VisualData/resources",
@@ -154,7 +176,9 @@
 			],
 			"styles": [
 			],
-			"dependencies": ["ext.JsonForms.base"],
+			"dependencies": [
+				"ext.JsonForms.base"
+			],
 			"messages": [
 			]
 		},
@@ -170,7 +194,9 @@
 			],
 			"styles": [
 			],
-			"dependencies": ["ext.JsonForms.base"],
+			"dependencies": [
+				"ext.JsonForms.base"
+			],
 			"messages": [
 			]
 		}
@@ -182,29 +208,16 @@
 		"VisualDataDisableSidebarLink": {
 			"value": false
 		},
-		"VisualDataDisableSlotsNavigation": {
-			"value": false
-		},
 		"VisualDataDisableVersionCheck": {
 			"value": false
 		},
 		"VisualDataCreateJobsWarningLimit": {
 			"value": 0
 		},
-		"VisualDataEditDataNamespaces": {
-			"value": [ 0, 4, 2226, 2230 ],
-			"merge_strategy": "provide_default"
-		},
 		"VisualDataTrackingCategoryJsonData": {
 			"value": false
 		},
-		"VisualDataTrackingCategoryForms": {
-			"value": true
-		},
 		"VisualDataTrackingCategoryQueries": {
-			"value": true
-		},
-		"VisualDataTrackingCategoryButtons": {
 			"value": true
 		},
 		"VisualDataMaptilerApiKey": {

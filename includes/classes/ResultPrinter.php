@@ -24,6 +24,7 @@
 
 namespace MediaWiki\Extension\VisualData;
 
+use MediaWiki\Extension\JsonForms\SchemaUtils;
 use MediaWiki\Extension\Scribunto\Engines\LuaStandalone\LuaStandaloneEngine;
 use MediaWiki\Extension\VisualData\Aliases\Title as TitleClass;
 use MediaWiki\MediaWikiServices;
@@ -34,6 +35,9 @@ class ResultPrinter {
 
 	/** @var User */
 	protected $user;
+
+	/** @var Context */
+	public $context;
 
 	/** @var Output */
 	protected $output;
@@ -47,8 +51,17 @@ class ResultPrinter {
 	/** @var array */
 	public $params;
 
+	/** @var array */
+	public $printouts;
+
 	/** @var QueryProcessor */
 	public $queryProcessor;
+
+	/** @var array */
+	public $processedSchemaMap;
+
+	/** @var array */
+	public $processedSchema;
 
 	/** @var array */
 	public $modules = [];
@@ -60,13 +73,15 @@ class ResultPrinter {
 	 * @param QueryProcessor $queryProcessor
 	 * @param array $params
 	 */
-	public function __construct( $parser, $user, $output, $queryProcessor, $params ) {
+	public function __construct( $parser, $user, $context, $queryProcessor, $params ) {
+		$this->context = $context;
 		$this->queryProcessor = $queryProcessor;
 		$this->user = $user;
 		$this->parser = $parser;
-		$this->output = $output;
+		$this->output = $context->getOutput();
 		$this->format = $params['format'];
 		$this->params = $params;
+		$this->printouts = $params['printouts'];
 	}
 
 	/**
@@ -129,10 +144,63 @@ class ResultPrinter {
 	}
 
 	/**
+	 * @param array $result
+	 * @return array
+	 */
+	public function returnRawResult( $result ) {
+		if ( !count( $result ) ) {
+			return [];
+		}
+		return ( !$this->queryProcessor->isPrintCondition() ? $result : $result[0] );
+	}
+
+	/**
 	 * @return array
 	 */
 	public function getValidPrintouts() {
 		return $this->queryProcessor->getValidPrintouts();
+	}
+
+	/**
+	 * @return array
+	 */
+	public function getActualPrintouts() {
+		return array_keys(
+			SchemaUtils::flatToNested(
+				array_flip( $this->getValidPrintouts() )
+			)
+		);		
+	}
+
+	/**
+	 * @return array
+	 */
+	public function getProcessedSchemaMap() {
+		if ( $this->processedSchemaMap ) {
+			return $this->processedSchemaMap;
+		}
+		$this->processedSchemaMap = $this->queryProcessor->processedSchemaMap();
+		return $this->processedSchemaMap;
+	}
+
+	/**
+	 * @return array
+	 */
+	public function getProcessedSchema() {
+		if ( $this->processedSchema ) {
+			return $this->processedSchema;
+		}
+		$schemaMetadata = $this->queryProcessor->getSchemaMetadata();
+
+		$this->processedSchema = $schemaMetadata['processedSchema'] ?? [];
+		return $this->processedSchema;
+	}
+
+	/**
+	 * Schema node for a printout (by cleanPath).
+	 */
+	public function schemaEntryForPrintout( string $printout ): ?array {
+		return $this->getProcessedSchemaMap()[ $printout ] ?? null;
 	}
 
 	/**

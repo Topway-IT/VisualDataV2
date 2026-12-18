@@ -13,12 +13,15 @@
 		"schema": {
 			"type": "string",
 			"title": "schema",
-			"x-enum-provider": "jsonSchemas",
 			"x-required": true,
 			"x-format-type": "custom",
 			"x-format": "text",
-			"x-input": "OO.ui.TextInputWidget",
-			"default": ""
+			"x-input": "OO.ui.DropdownInputWidget",
+			"default": "",
+			"x-input-config": {},
+			"optionsFrom": "enum provider",
+			"x-enum-provider": "jsonSchemas",
+			"x-enum-provider-config": {}
 		},
 		"query": {
 			"oneOf": [
@@ -86,10 +89,20 @@
 				"x-format-type": "custom",
 				"x-format": "text",
 				"x-input": "OO.ui.MenuTagMultiselectWidget",
-				"x-enum-provider": "VDConditionsProps"
+				"optionsFrom": "enum provider",
+				"x-input-config": {},
+				"x-enum-provider": "VDConditionsProps",
+				"x-enum-provider-config": {
+					"limit": 100,
+					"printouts": []
+				}
 			},
 			"x-required": false,
 			"x-layout": "multiselect"
+		},
+		"template": {
+			"description": "javascript template, use {{printout name}} to resolve any retrieved printout",
+			"type": "string"
 		},
 		"debug": {
 			"type": "boolean",

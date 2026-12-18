@@ -39,31 +39,26 @@ class VisualDataHooks implements
 	 * @return void
 	 */
 	public static function initExtension( $credits = [] ) {
-		// if ( !array_key_exists( 'wgVisualDataDisableSlotsNavigation', $GLOBALS )
-		// 	&& self::$User->isAllowed( 'visualdata-canmanageschemas' )
-		// 	) {
-		// 	$GLOBALS['wgVisualDataDisableSlotsNavigation'] = true;
-		// }
-
 		$GLOBALS['wgVisualDataResultPrinterClasses'] = [
 			'table' => 'TableResultPrinter',
 			'datatable' => 'DatatableResultPrinter',
 			'datatables' => 'DatatableResultPrinter',
 			'json' => 'JsonResultPrinter',
+			'table-json' => 'TableJsonResultPrinter',
+			'tablejson' => 'TableJsonResultPrinter',
 			'template' => 'TemplateResultPrinter',
 			'templates' => 'TemplateResultPrinter',
-			'raw' => 'TemplateResultPrinter',
+			'raw' => 'RawResultPrinter',
 			'base64' => 'Base64ResultPrinter',
-			'query' => 'QueryResultPrinter',
-			'json-raw' => 'JsonRawResultPrinter',
 			'lua' => 'LuaResultPrinter',
+			'path' => 'PathResultPrinter',
 			'carousel' => 'CarouselResultPrinter',
 			'count' => 'CountResultPrinter',
 			'pageid' => 'PageidResultPrinter',
 			'pagetitle' => 'PagetitleResultPrinter',
 			'map' => 'MapResultPrinter',
 			'calendar' => 'CalendarResultPrinter',
-			// 'list' => 'ListResultPrinter',
+			'list' => 'ListResultPrinter',
 		];
 
 		$GLOBALS['wgDebugLogGroups']['VisualData'] = $GLOBALS['IP'] . '/'
@@ -113,6 +108,60 @@ class VisualDataHooks implements
 	}
 
 	/**
+	 * @param ParserOutput $parserOutput
+	 * @param WikiPage $wikiPage
+	 * @param ParserOptions $parserOptions
+	 * @return void
+	 */
+	public static function onRejectParserCacheValue( $parserOutput, $wikiPage, $parserOptions ) {
+		// phpcs:ignore MediaWiki.Usage.SuperGlobalsUsage.SuperGlobals
+		if ( isset( $_GET['offset'] ) ) {
+			return false;
+		}
+	}
+
+	/**
+	 * @param WikiPage|MediaWiki\Page\ProperPageIdentity $page
+	 * @param User|MediaWiki\Permissions\Authority $deleter
+	 * @param string $reason
+	 * @param int $pageID
+	 * @param RevisionRecord $deletedRev
+	 * @param ManualLogEntry|MediaWiki\Logging\ManualLogEntry $logEntry
+	 * @param int $archivedRevisionCount
+	 * @return void
+	 */
+	public function onPageDeleteComplete( $page, $deleter, $reason, $pageID, $deletedRev, $logEntry, $archivedRevisionCount ) {
+		// @TODO
+	
+	/*
+		$databaseManager = new DatabaseManager();
+		$page = $deletedRev->getPage();
+		$title = TitleClass::newFromDBKey( $page->getDBkey() );
+		$databaseManager->deletePage( $title );
+	*/
+	}
+
+	/**
+	 * @param Title|MediaWiki\Title\Title $title
+	 * @param bool $create
+	 * @param string $comment
+	 * @param int $oldPageId
+	 * @param array $restoredPages
+	 * @return bool|void
+	 */
+	public function onArticleUndelete( $title, $create, $comment, $oldPageId, $restoredPages ) {
+		// @TODO
+	
+	/*
+		// @TODO use https://www.mediawiki.org/wiki/Manual:Hooks/PageUndeleteComplete
+		$revisionRecord = \VisualData::revisionRecordFromTitle( $title );
+		$user = RequestContext::getMain()->getUser();
+		$wikipage = \VisualData::getWikiPage( $title );
+		\VisualData::onArticleSaveOrUndelete( $user, $wikipage, $revisionRecord, true );
+	*/
+	}
+
+	/**
 	 * @param Parser $parser
 	 */
 	public static function onParserFirstCallInit( Parser $parser ) {
@@ -141,6 +190,10 @@ class VisualDataHooks implements
 		if ( $parserOutput->getExtensionData( 'jsonforms' ) !== null ) {
 			$out->addModules( 'ext.VisualData.AskQuery' );
 		}
+		
+		if ( $parserOutput->getExtensionData( 'visualdata-queries' ) !== null ) {
+			$out->addModules( 'ext.VisualData.PageQueries' );
+		}
 	}
 
 	/**
@@ -152,13 +205,42 @@ class VisualDataHooks implements
 		OutputPage $outputPage,
 		Skin $skin,
 	) {
-		$title = RequestContext::getMain()->getTitle();
+		$title = $outputPage->getTitle();
 		if ( !$title ) {
 			return;
 		}
 
 		if ( $title && $title->isSpecial( 'JsonFormsManage' ) ) {
 			$outputPage->addModules( 'ext.VisualData.SchemaBuilder' );
+		}
+
+		if ( $title &&
+			( $title->isSpecial( 'JsonFormsManage' ) || $title->isSpecial( 'JsonForms' ) )
+		) {
+			$outputPage->addModules( 'ext.VisualData.BuildQuery' );
+		}
+		
+		$articleUrl = $title->getLocalURL();
+		$requestUrl = $skin->getRequest()->getRequestURL();
+
+		if (
+			\JsonForms::isKnownArticle( $outputPage->getTitle() ) &&
+			$articleUrl === $requestUrl
+		) {
+			$ns = $title->getNamespace();
+			$user = $outputPage->getUser();
+
+			// Handle JSON Schema namespace
+			if ( $ns === NS_VISUALDATAQUERY && $user->isAllowed( 'visualdata-canmanagequeries' ) ) {
+				$specialTitle = \SpecialPage::getTitleFor( 'VisualDataManage', 'Queries' );
+				\JsonForms::renderNamespaceMessage(
+					$outputPage,
+					$specialTitle,
+					$title,
+					'visualdata-namespace-manage-query-message',
+				);
+				return;
+			}
 		}
 	}
 
@@ -185,12 +267,25 @@ class VisualDataHooks implements
 	}
 
 	/**
+	 * @param string &$titleText
+	 * @param string &$filePath
+	 * @return void
+	 */
+	public static function onJsonFormsGetLatestResource( &$titleText, &$filePath ) {
+		// import file from extension data folder
+		if ( strpos( $filePath, 'VisualData' ) !== false ) {
+			$filePath = str_replace( 'extensions/VisualData', 'extensions/VisualData',
+				$filePath );
+		}
+	}
+
+	/**
 	 * @param User $user
 	 * @param stdClass &$submittedData
 	 * @param array &$errors
 	 * @return void
 	 */
-	public static function onFormSubmitBeforeProcess(
+	public static function onJsonFormsFormSubmitBeforeProcess(
 		User $user,
 		stdClass &$submittedData,
 		&$errors = [],
@@ -204,7 +299,7 @@ class VisualDataHooks implements
 	 * @param array &$errors
 	 * @return void
 	 */
-	public static function onFormSubmitBeforeSave(
+	public static function onJsonFormsFormSubmitBeforeSave(
 		User $user,
 		stdClass $submittedData,
 		array &$processedData,
@@ -227,8 +322,8 @@ class VisualDataHooks implements
 		&$errors = [],
 	) {
 		if ( $submittedData->processor === 'PageForms' || $submittedData->processor === 'EditSchema' ) {
-			trigger_error('^^submittedData ' . print_r($submittedData,1) );
-			trigger_error('^^processedData ' . print_r($processedData,1) );
+			// trigger_error('^^submittedData ' . print_r($submittedData,1) );
+			// trigger_error('^^processedData ' . print_r($processedData,1) );
 
 			$schemaName = explode( 'JsonSchema:', $submittedData->schemaId )[ 1 ];
 
@@ -237,6 +332,5 @@ class VisualDataHooks implements
 				$databaseManager->recordProperties( $schemaName, $processedData['targetTitle'], $submittedData->structuredValue, $errors );
 			}
 		}
-	//	exit;
 	}
 }

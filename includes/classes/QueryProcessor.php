@@ -210,6 +210,8 @@ class QueryProcessor {
 			$entry = (array)$entry;
 			$cp = $entry['cleanPath'] ?? null;
 			if ( $cp !== null && $cp !== '' ) {
+				// @ATTENTION, cleanPath can match more than one entry
+				// in conjunction of anyOf / oneOf
 				$this->schemaIndex[ $cp ] = $entry;
 			}
 		}
@@ -220,7 +222,14 @@ class QueryProcessor {
 	/**
 	 * Schema node for a printout (by cleanPath).
 	 */
-	private function schemaEntryForPrintout( string $printout ): ?array {
+	public function processedSchemaMap(): ?array {
+		return $this->schemaIndex();
+	}
+
+	/**
+	 * Schema node for a printout (by cleanPath).
+	 */
+	public function schemaEntryForPrintout( string $printout ): ?array {
 		return $this->schemaIndex()[ $printout ] ?? null;
 	}
 
@@ -790,7 +799,7 @@ class QueryProcessor {
 		$title = TitleClass::newFromText( $value );
 		if ( $title && ( $title->isKnown() || $title->getNamespace() === NS_CATEGORY ) ) {
 			if ( $title->getNamespace() !== NS_CATEGORY ) {
-				$orConds[] = "t$firstKey.page_id = " . $title->getArticleID();
+				$orConds[] = "sp.page_id = " . $title->getArticleID();
 			} else {
 				$categories[] = $title;
 			}
@@ -802,15 +811,20 @@ class QueryProcessor {
 
 		$conds = [];
 		if ( $nsIndex !== NS_MAIN ) {
-			$conds[] = "page_alias.page_namespace = $nsIndex";
+			$conds[] = "page_title_alias.page_namespace = $nsIndex";
 		}
 		$conds[] = $this->conditionToSQL(
 			$value,
-			$this->fieldCaseInsensitive( 'page_alias.page_title' ),
+			$this->fieldCaseInsensitive( 'page_title_alias.page_title' ),
 			'text',
 			'='
 		);
 		$orConds[] = $this->dbr->makeList( $conds, LIST_AND );
+
+		if ( !isset( $tables['page_title_alias'] ) ) {
+			$tables['page_title_alias'] = 'page';
+			$joins['page_title_alias'] = [ 'JOIN', [ 'page_title_alias.page_id = sp.page_id' ] ];
+		}
 	}
 
 	private function addSpecialPrefixJoin(
@@ -842,7 +856,7 @@ class QueryProcessor {
 
 		$tables['rev_alias'] = $subquery;
 		$joins['rev_alias'] = [ 'JOIN', [
-			"rev_alias.rev_page = t$firstKey.page_id",
+			"rev_alias.rev_page = sp.page_id",
 			"rev_alias.timestamp $prefixOperator $timestamp",
 		] ];
 
@@ -968,7 +982,7 @@ class QueryProcessor {
 			$tables[$linkAlias] = 'linktarget';
 		}
 
-		$joins[$catAlias] = [ 'LEFT JOIN', "$catAlias.cl_from = t0.page_id" ];
+		$joins[$catAlias] = [ 'LEFT JOIN', "$catAlias.cl_from = sp.page_id" ];
 
 		if ( $isNewSchema ) {
 			$joins[$linkAlias] = [ 'LEFT JOIN', "$linkAlias.lt_id = $catAlias.cl_target_id" ];
@@ -984,16 +998,16 @@ class QueryProcessor {
 		$joins[$catAlias] = [
 			'LEFT JOIN',
 			$this->dbr->makeList( [
-				"$catAlias.cl_from = t0.page_id",
+				"$catAlias.cl_from = sp.page_id",
 				$this->dbr->makeList( $categoryConds, LIST_OR ),
 			], LIST_AND ),
 		];
 
 		if ( $useHaving ) {
-			$havingConds[] = "t$firstKey.page_id = $catAlias.cl_from";
+			$havingConds[] = "sp.page_id = $catAlias.cl_from";
 			$fields[] = "$catAlias.cl_from";
 		} else {
-			$orConds[] = "t$firstKey.page_id = $catAlias.cl_from";
+			$orConds[] = "sp.page_id = $catAlias.cl_from";
 		}
 	}
 
@@ -1022,7 +1036,7 @@ class QueryProcessor {
 			$tables[$linkAlias] = 'linktarget';
 		}
 
-		$joins[$catAlias] = [ 'LEFT JOIN', [ "t$firstKey.page_id = $catAlias.cl_from" ] ];
+		$joins[$catAlias] = [ 'LEFT JOIN', [ "sp.page_id = $catAlias.cl_from" ] ];
 		if ( $isNewSchema ) {
 			$joins[$linkAlias] = [ 'LEFT JOIN', "$linkAlias.lt_id = $catAlias.cl_target_id" ];
 		}
@@ -1098,14 +1112,59 @@ class QueryProcessor {
 	}
 
 	private function getAllOrderedPrintouts(): array {
-		$ret = array_keys( $this->mapPathNoIndexTable );
-		$schemaStr = json_encode( $this->schema );
+		// Map cleanPath → ordinal position within its parent's propertyOrder.
+		// processedSchema entries with a 'propertyOrder' define the order of
+		// their direct children; children not listed inherit PHP_INT_MAX
+		// within their parent.
+		$childOrder = [];   // parentCleanPath → [ childName => ordinal ]
+		$cleanPaths = [];   // every known cleanPath → true (to resolve names)
 
-		usort( $ret, static function ( $a, $b ) use ( $schemaStr ) {
-			$aPos = self::positionInSchema( $a, $schemaStr );
-			$bPos = self::positionInSchema( $b, $schemaStr );
-			return $aPos === $bPos ? 0 : ( $aPos < $bPos ? -1 : 1 );
+		$processedSchema = $this->schemaMetadata['processedSchema'] ?? [];
+		if ( is_array( $processedSchema ) ) {
+			foreach ( $processedSchema as $entry ) {
+				$entry = (array)$entry;
+				$cp = $entry['cleanPath'] ?? null;
+				if ( $cp === null || $cp === '' ) {
+					$cp = '';
+				}
+				$cleanPaths[ $cp ] = true;
+
+				if ( isset( $entry['propertyOrder'] ) && is_array( $entry['propertyOrder'] ) ) {
+					$ordinal = 0;
+					foreach ( $entry['propertyOrder'] as $name ) {
+						$name = (string)$name;
+						if ( $name === '' ) {
+							continue;
+						}
+						if ( !isset( $childOrder[ $cp ][ $name ] ) ) {
+							$childOrder[ $cp ][ $name ] = $ordinal++;
+						}
+					}
+				}
+			}
+		}
+
+		$ret = array_keys( $this->mapPathNoIndexTable );
+
+		usort( $ret, function ( $a, $b ) use ( $childOrder ) {
+			$aSegs = $a === '' ? [] : explode( $this->sep, $a );
+			$bSegs = $b === '' ? [] : explode( $this->sep, $b );
+
+			$len = min( count( $aSegs ), count( $bSegs ) );
+			$parentPath = '';
+			for ( $i = 0; $i < $len; $i++ ) {
+				$aOrd = $childOrder[ $parentPath ][ $aSegs[ $i ] ] ?? PHP_INT_MAX;
+				$bOrd = $childOrder[ $parentPath ][ $bSegs[ $i ] ] ?? PHP_INT_MAX;
+				if ( $aOrd !== $bOrd ) {
+					return $aOrd <=> $bOrd;
+				}
+				$parentPath = $parentPath === '' ? $aSegs[ $i ] : $parentPath . $this->sep . $aSegs[ $i ];
+			}
+
+			// One path is a prefix of the other: shorter (parent) first.
+			return count( $aSegs ) <=> count( $bSegs );
 		} );
+
 
 		return $ret;
 	}
@@ -1129,7 +1188,7 @@ class QueryProcessor {
 			return 'categories';
 		}
 		if ( $this->treeFormat ) {
-			return "t$firstKey.page_id";
+			return 'sp.page_id';
 		}
 		if ( $this->params['categories'] ) {
 			unset( $fields['categories'] );
@@ -1204,7 +1263,7 @@ class QueryProcessor {
 			}
 
 			if ( in_array( $printout, ResultPrinter::$titleAliases ) ) {
-				$parts[] = "page_title $sort";
+				$parts[] = "page_title_alias.page_title $sort";
 				continue;
 			}
 
@@ -1229,7 +1288,7 @@ class QueryProcessor {
 		);
 
 		$tables['rev_sort'] = $subquery;
-		$joins['rev_sort'] = [ 'JOIN', [ "rev_sort.rev_page = t$firstKey.page_id" ] ];
+		$joins['rev_sort'] = [ 'JOIN', [ "rev_sort.rev_page = sp.page_id" ] ];
 	}
 
 	// ---------------------------------------------------------------------
@@ -1266,9 +1325,6 @@ class QueryProcessor {
 		$orderBy = $this->parseOrderBy();
 		$options = $this->getOptions( $firstKey, $orderBy, $fields, $tables, $joins );
 
-		$tables['page_alias'] = 'page';
-		$joins['page_alias'] = [ 'JOIN', [ "page_alias.page_id = t$firstKey.page_id" ] ];
-
 		$printoutKey = $this->applyCountFields( $items, $fields, $options );
 
 		if ( count( $having ) ) {
@@ -1283,7 +1339,7 @@ class QueryProcessor {
 		if ( $this->count ) {
 			$fields = [
 				'count' => $this->treeFormat
-					? "COUNT( DISTINCT ( t$firstKey.page_id ) )"
+					? 'COUNT( DISTINCT ( sp.page_id ) )'
 					: 'COUNT(*)',
 			];
 		}
@@ -1525,21 +1581,29 @@ class QueryProcessor {
 			}
 		}
 
+		$order = array_flip( $this->printouts );
+		usort( $secondary, static function( $a, $b ) use ( $order ) {
+			$pa = $order[ $a ] ?? PHP_INT_MAX;
+			$pb = $order[ $b ] ?? PHP_INT_MAX;
+
+			return ( $pa <=> $pb ) ?: strcmp( $a, $b );
+		} );
+		
 		return $secondary;
 	}
 
 	private function buildQueryTables( array $items ): array {
 		$firstKey = array_key_first( $items );
 
-		$fields = [ 'page_id' => "t$firstKey.page_id" ];
-		$tables = [];
-		$conds = [];
+		$fields = [ 'page_id' => 'sp.page_id' ];
+		$tables = [ 'sp' => 'visualdata_schema_pages' ];
+		$conds = [ 'sp.schema_id' => $this->schemaId ];
 		$joins = [];
 		$having = [];
 		$mapConds = [];
 
 		if ( $this->conditionId ) {
-			$conds[] = "t$firstKey.page_id = " . $this->conditionId;
+			$conds[] = 'sp.page_id = ' . $this->conditionId;
 		}
 
 		foreach ( $items as $key => $v ) {
@@ -1554,20 +1618,7 @@ class QueryProcessor {
 				'p.cleanpath' => $pathNoIndex,
 			];
 
-			if ( $key > $firstKey ) {
-				$joinConds = [ "t$key.page_id=t$firstKey.page_id" ];
-				if ( $this->params['hierarchical-conditions'] ) {
-					$parentFallback = "'" . addslashes( $v['printoutParent'] ) . "'";
-					if ( isset( $v['topSiblingIndex'] ) ) {
-						$parentIndex = $v['topSiblingIndex'];
-						$joinConds[] = "t$key.path_parent = COALESCE( t$parentIndex.path_parent, $parentFallback )";
-					} elseif ( isset( $v['parentIndex'] ) ) {
-						$parentIndex = $v['parentIndex'];
-						$joinConds[] = "LOCATE( COALESCE( t$parentIndex.path_parent, $parentFallback ), t$key.path_parent ) = 1";
-					}
-				}
-				$joins[ "t$key" ] = [ 'LEFT JOIN', $this->dbr->makeList( $joinConds, LIST_AND ) ];
-			} elseif ( $this->conditionId ) {
+			if ( $this->conditionId ) {
 				$conds_[] = 't.page_id = ' . $this->conditionId;
 			}
 
@@ -1583,8 +1634,22 @@ class QueryProcessor {
 				[ 'p' => [ 'JOIN', 'p.id=t.prop_id' ] ]
 			);
 
+			$joinConds = [ "t$key.page_id = sp.page_id" ];
+			if ( $key !== $firstKey && $this->params['hierarchical-conditions'] ) {
+				$parentFallback = "'" . addslashes( $v['printoutParent'] ) . "'";
+				if ( isset( $v['topSiblingIndex'] ) ) {
+					$parentIndex = $v['topSiblingIndex'];
+					$joinConds[] = "t$key.path_parent = COALESCE( t$parentIndex.path_parent, $parentFallback )";
+				} elseif ( isset( $v['parentIndex'] ) ) {
+					$parentIndex = $v['parentIndex'];
+					$joinConds[] = "LOCATE( COALESCE( t$parentIndex.path_parent, $parentFallback ), t$key.path_parent ) = 1";
+				}
+			}
+			$joins[ "t$key" ] = [ 'LEFT JOIN', $this->dbr->makeList( $joinConds, LIST_AND ) ];
+
 			if ( $v['isPrintout'] ) {
 				if ( !$this->treeFormat ) {
+					$fields[ "p$key" ] = "t$key.path";
 					$fields[ "v$key" ] = "t$key.value";
 					$fields[ "j$key" ] = "t$key.jsonpath";
 				} else {
@@ -1699,8 +1764,9 @@ class QueryProcessor {
 			unset( $row['page_id'] );
 
 			$metadata = [
-				'pathToCleanpath' => [],
-				'pathToJsonPath' => []
+				// 'pathToCleanpath' => [],
+				// 'pathToJsonPath' => []
+				'cleanPathToJsonPath' => []
 			];
 
 			if ( !array_key_exists( $pageId, $titles ) ) {
@@ -1727,28 +1793,39 @@ class QueryProcessor {
 			unset( $row['categories'] );
 
 			if ( !$this->treeFormat ) {
-				$row_ = array_fill_keys( $this->printoutsOriginal, '' );
-				foreach ( $row as $k => $v ) {
-					$index = substr( $k, 1 );
-					$printout = $this->mapKeyToPrintout[ $index ];
-					$row_[ $printout ] = $this->castType( $v, $printout );
-					$metadata['pathToCleanpath'][ $row[ "p$index" ] ] = $printout;
-					$metadata['pathToJsonPath'][ $row[ "p$index" ] ] = $row[ "j$index" ];
+				foreach ( $this->printouts as $printout ) {
+					$index = array_search( $printout, $this->mapKeyToPrintout );
+  					$row_[ $printout ] = $this->castType( $row[ "v$index" ], $printout );
+					$path = $row[ "p$index" ];
+					// $metadata['pathToCleanpath'][ $path ] = $printout;
+					$metadata['pathToJsonPath'][ $path ]  = $row[ "j$index" ];
+					$metadata['cleanPathToJsonPath'][ $printout ] = $row[ "j$index" ];
 				}
+
 			} else {
-				foreach ( $this->mapKeyToPrintout as $key => $printout ) {
+				$pathToPrintout = [];
+				foreach ( $this->printouts as $printout ) {
+					$key = array_search( $printout, $this->mapKeyToPrintout );
 					if ( empty( $row[ "p$key" ] ) ) {
 						continue;
 					}
-					$paths = explode( $separator, $row[ "p$key" ] );
-					$values = array_slice( explode( $separator, (string)$row[ "c$key" ] ), 0, count( $paths ) );
-					$paths = array_slice( $paths, 0, count( $values ) );
-					$jsonpaths = explode( $separator, $row[ "j$key" ] );
-					$jsonpaths = array_slice( $jsonpaths, 0, count( $values ) );
-					foreach ( $paths as $key_ => $path ) {
-						$row_[ $path ] = $this->castType( $values[ $key_ ], $printout );
-						$metadata['pathToCleanpath'][ $path ] = $printout;
-						$metadata['pathToJsonPath'][ $path ] = $jsonpaths[ $key_ ];
+					$pathField = (string) $row[ "p$key" ];
+					if ( $pathField === '' ) {
+						continue;
+					}
+
+					$paths = explode( $separator, $pathField );
+					$values = explode( $separator, (string) $row[ "c$key" ] );
+					$jsonpaths = explode( $separator, (string) $row[ "j$key" ] );
+
+					$limit = min( count( $paths ), count( $values ) );
+
+					foreach ( array_slice( $paths, 0, $limit ) as $i => $path ) {
+						$pathToPrintout[ $path ] = $printout;
+						$row_[ $path ] = $this->castType( $values[ $i ], $printout );
+						// $metadata['pathToCleanpath'][ $path ] = $printout;
+						$metadata['pathToJsonPath'][ $path ]  = $jsonpaths[ $i ] ?? null;
+						$metadata['cleanPathToJsonPath'][ $printout ] = $jsonpaths[ $i ] ?? null;
 					}
 				}
 
@@ -1828,3 +1905,4 @@ class QueryProcessor {
 		}
 	}
 }
+

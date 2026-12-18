@@ -15,12 +15,15 @@
 	"visualdatabrowsedata": "Manage data",
 	"visualdatabrowsedata-topnav": "'''navigation'''",
 	"visualdata-sidepanel-managequeries": "Manage queries",
-	"visualdata-special-browse-queries-description": "",
+	"visualdata-special-browse-queries-description": "Here you can create/edit VisualData queries and result formats. A query can be used in any wiki article via the parser function <code><nowiki>{{#visualdataquery: <query name>}}</nowiki></code>). All the parameters can be overridden from the wikitext using a dot to represent nested properties, e.g. <code><nowiki>{{#visualdataquery: my query | table-options.mode = repeat }}</nowiki> ",
 	"visualdata-manage-form-button-add-query": "Add query",
 	"visualdata-special-browse-form-search-legend": "Search query",
 	"visualdata-special-browse-form-search-schema-label": "query name",
 	"visualdata-special-browse-form-search-submit": "submit",
 	"visualdata-special-manage-returnlink": "'''← [[$1|Back]]'''",
 	"visualdata-special-manage-schemas-schemaname": "'''Editing [[$1]]'''",
-	"visualdata-special-browse-table-empty": "no items"
+	"visualdata-special-browse-table-empty": "no items",
+	"visualdata-page-query-popup-button-message": "Using query <a target=\"_blank\" href=\"$1\">$2</a>",
+	"visualdata-namespace-manage-query-message": "Edit this schema using <a href=\"$1\">VisualData's QueryBuilder</a>"
+		
 }

@@ -326,7 +326,7 @@ class DatabaseManager {
 		$mapCleanPathTableId = [];
 		$mapPathValue = [];
 		
-		trigger_error('^^ $structuredValue ' . print_r( $structuredValue,1));
+		// trigger_error('^^ $structuredValue ' . print_r( $structuredValue,1));
 		
 		foreach ( $structuredValue->values as $path => $value ) {
 			$cleanPath = $structuredValue->cleanPaths->{$path};
@@ -343,7 +343,7 @@ class DatabaseManager {
 				continue;
 			}
 
-		trigger_error('^^ $propType ' .$path . ' - ' . $propType);
+			// trigger_error('^^ $propType ' .$path . ' - ' . $propType);
 
 			$isArray = $schema->type === 'array' && isset( $schema->items );
 			if ( $isArray ) {
@@ -404,7 +404,7 @@ class DatabaseManager {
 			}
 		}
 		
-		trigger_error('^^ $rows ' . print_r($rows,1));
+		// trigger_error('^^ $rows ' . print_r($rows,1));
 
 		// insert new props
 		$tableName = 'visualdata_props';
@@ -474,7 +474,8 @@ class DatabaseManager {
 				'created_at' => $this->dateTime,
 			];
 		}
-trigger_error('^^tables ' . print_r($tables,1) );
+
+		// trigger_error('^^tables ' . print_r($tables,1) );
 		$ret = 0;
 		foreach ( $tables as $propType => $rows ) {
 			$tableName = "visualdata_$propType";

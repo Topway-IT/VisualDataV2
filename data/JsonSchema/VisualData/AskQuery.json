@@ -3,6 +3,7 @@
 	"$id": "http://127.0.0.1/mediawiki-1.44.0/index.php/JsonSchema:VisualData/AskQuery",
 	"type": "object",
 	"title": "VisualData Query builder",
+	"x-schema-info": true,
 	"x-default-properties": [
 		"schema",
 		"query",
@@ -14,17 +15,25 @@
 		"name": {
 			"type": "string",
 			"description": "Query name",
-			"minLength": 1
-		},
-		"schema": {
-			"type": "string",
-			"title": "schema",
-			"x-enum-provider": "jsonSchemas",
+			"minLength": 1,
 			"x-required": true,
 			"x-format-type": "custom",
 			"x-format": "text",
 			"x-input": "OO.ui.TextInputWidget",
-			"default": ""
+			"x-input-config": {}
+		},
+		"schema": {
+			"type": "string",
+			"title": "schema",
+			"x-required": true,
+			"x-format-type": "custom",
+			"x-format": "text",
+			"x-input": "OO.ui.DropdownInputWidget",
+			"default": "",
+			"x-input-config": {},
+			"optionsFrom": "enum provider",
+			"x-enum-provider": "jsonSchemas",
+			"x-enum-provider-config": {}
 		},
 		"query": {
 			"oneOf": [
@@ -38,7 +47,9 @@
 					"items": {
 						"type": "object",
 						"x-required": false,
-						"x-layout": "default"
+						"x-layout": "default",
+						"properties": {},
+						"required": []
 					}
 				},
 				{
@@ -48,89 +59,168 @@
 					"x-input": "OO.ui.TextInputWidget",
 					"x-required": false,
 					"x-format-type": "custom",
-					"x-format": "text"
+					"x-format": "text",
+					"x-input-config": {}
 				},
 				{
 					"title": "pageid",
 					"type": "integer",
 					"x-required": false,
 					"x-format": "number",
-					"x-input": "OO.ui.NumberInputWidget"
+					"x-input": "OO.ui.NumberInputWidget",
+					"x-input-config": {}
 				}
-			]
+			],
+			"type": "string",
+			"x-required": false,
+			"x-format-type": "custom",
+			"x-format": "text",
+			"x-input": "OO.ui.TextInputWidget",
+			"x-input-config": {}
 		},
 		"limit": {
 			"type": "integer",
 			"default": 100,
-			"examples": [
-				"visualdata-parserfunction-query-limit-example"
-			],
 			"x-required": false,
 			"x-format": "number",
-			"x-input": "OO.ui.NumberInputWidget"
+			"x-input": "OO.ui.NumberInputWidget",
+			"x-input-config": {},
+			"x-hidden": true
 		},
 		"offset": {
 			"type": "integer",
 			"default": 0,
-			"examples": [
-				"visualdata-parserfunction-query-offset-example"
-			],
 			"x-required": false,
 			"x-format": "number",
-			"x-input": "OO.ui.NumberInputWidget"
+			"x-input": "OO.ui.NumberInputWidget",
+			"x-input-config": {},
+			"x-hidden": true
 		},
 		"categories": {
 			"type": "boolean",
 			"default": false,
-			"examples": [
-				"visualdata-parserfunction-query-categories-example"
-			],
 			"x-required": false,
-			"x-input": "OO.ui.ToggleSwitchWidget"
+			"x-input": "OO.ui.ToggleSwitchWidget",
+			"x-input-config": {},
+			"description": "Query categories related to each retrieved entry"
 		},
 		"order": {
 			"type": "string",
 			"x-required": false,
 			"x-format-type": "custom",
 			"x-format": "text",
-			"x-input": "OO.ui.TextInputWidget"
+			"x-input": "OO.ui.TextInputWidget",
+			"x-input-config": {}
 		},
 		"format": {
 			"type": "string",
-			"enum": [
-				"table",
-				"datatables",
-				"template",
-				"raw",
-				"json-raw",
-				"lua",
-				"path",
-				"carousel",
-				"count",
-				"pageid",
-				"title",
-				"base64",
-				"print",
-				"map",
-				"calendar",
-				"json"
-			],
 			"x-required": true,
 			"x-format-type": "custom",
 			"x-format": "text",
-			"x-input": "OO.ui.TextInputWidget"
+			"x-input": "OO.ui.DropdownInputWidget",
+			"x-input-config": {},
+			"optionsFrom": "inline",
+			"enum": [
+				"table",
+				"template"
+			],
+			"x-enum-titles": [],
+			"x-enum-titles-format": "text"
+		},
+		"table": {
+			"type": "object",
+			"x-required": false,
+			"properties": {
+				"mode": {
+					"type": "string",
+					"x-required": false,
+					"x-format-type": "custom",
+					"x-format": "text",
+					"x-input": "OO.ui.DropdownInputWidget",
+					"x-input-config": {},
+					"optionsFrom": "inline",
+					"enum": [
+						"tree",
+						"repeat"
+					],
+					"x-enum-titles": [],
+					"x-enum-titles-format": "text",
+					"description": "Use \"repeat\" if each row must be repeated for any nested value of its cells. Useful if you need to flatten data structures where a cell on the left is ancestor of a cell on the right (ie. users with multiple email addresses, where each of them can be selected separately, or geographical relationships)"
+				},
+				"subject_cell_label": {
+					"type": [
+						"string",
+						"boolean"
+					],
+					"x-required": false,
+					"x-switch": "OO.ui.ButtonSelectWidget",
+					"x-switch-config": {},
+					"oneOf": [
+						{
+							"type": "string",
+							"title": "subject cell label",
+							"x-required": false,
+							"x-format-type": "custom",
+							"x-format": "text",
+							"x-input": "OO.ui.TextInputWidget",
+							"x-input-config": {},
+							"default": "article",
+							"description": "A column with a link to the data article of the row will be added as initial cell of each row"
+						},
+						{
+							"type": "boolean",
+							"x-required": false,
+							"x-input": "OO.ui.ToggleSwitchWidget",
+							"x-input-config": {},
+							"const": false,
+							"title": "no subject cell",
+							"x-hidden": true
+						}
+					]
+				},
+				"separator": {
+					"type": "string",
+					"description": "primitives separator",
+					"x-required": false,
+					"x-format-type": "custom",
+					"x-format": "text",
+					"x-input": "OO.ui.TextInputWidget",
+					"x-input-config": {},
+					"default": ",\\u{00A0}"
+				}
+			},
+			"required": [],
+			"x-layout": "default",
+			"x-dependency": {
+				"format": "table"
+			},
+			"title": "title"
 		},
 		"template": {
-			"type": "string",
-			"default": "",
-			"x-input": "mw.widgets.TitleInputWidget",
+			"type": "object",
+			"x-input": "OO.ui.TextInputWidget",
 			"x-input-config": {
 				"namespace": 10
 			},
+			"x-required": false,
+			"x-format-type": "custom",
+			"x-format": "text",
+			"x-layout": "default",
+			"properties": {
+				"name": {
+					"type": "string",
+					"title": "template name",
+					"description": "root template name, if empty will be searched as `Template:[query name]`",
+					"x-required": false,
+					"x-format-type": "custom",
+					"x-format": "text",
+					"x-input": "OO.ui.TextInputWidget",
+					"x-input-config": {}
+				}
+			},
+			"required": [],
 			"x-dependency": {
-				"path": "format",
-				"op": "==",
-				"value": "template"
+				"format": "template"
 			}
 		},
 		"printouts": {
@@ -144,7 +234,13 @@
 				"x-format-type": "custom",
 				"x-format": "text",
 				"x-input": "OO.ui.MenuTagMultiselectWidget",
-				"x-enum-provider": "VDConditionsProps"
+				"optionsFrom": "enum provider",
+				"x-input-config": {},
+				"x-enum-provider": "VDConditionsProps",
+				"x-enum-provider-config": {
+					"limit": 100,
+					"printouts": []
+				}
 			},
 			"x-required": false,
 			"x-layout": "multiselect"
@@ -153,7 +249,9 @@
 			"type": "boolean",
 			"default": false,
 			"x-required": false,
-			"x-input": "OO.ui.ToggleSwitchWidget"
+			"x-input": "OO.ui.ToggleSwitchWidget",
+			"x-input-config": {},
+			"x-hidden": true
 		}
 	},
 	"required": [
@@ -161,7 +259,8 @@
 		"format",
 		"name"
 	],
-	"x-name": "VDAskQuery",
+	"x-name": "VisualData/AskQuery",
 	"x-layout": "default",
 	"x-no-title": true
 }
+
