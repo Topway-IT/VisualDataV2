@@ -147,6 +147,21 @@
 					"x-enum-titles-format": "text",
 					"description": "Use \"repeat\" if each row must be repeated for any nested value of its cells. Useful if you need to flatten data structures where a cell on the left is ancestor of a cell on the right (ie. users with multiple email addresses, where each of them can be selected separately, or geographical relationships)"
 				},
+				"layout": {
+					"type": "string",
+					"x-required": false,
+					"x-format-type": "custom",
+					"x-format": "text",
+					"x-input": "OO.ui.DropdownInputWidget",
+					"x-input-config": {},
+					"optionsFrom": "inline",
+					"enum": [
+						"standard",
+						"OOUI"
+					],
+					"x-enum-titles": [],
+					"x-enum-titles-format": "text"
+				},
 				"subject_cell_label": {
 					"type": [
 						"string",
@@ -179,14 +194,110 @@
 					]
 				},
 				"separator": {
-					"type": "string",
+					"type": "object",
 					"description": "primitives separator",
 					"x-required": false,
 					"x-format-type": "custom",
 					"x-format": "text",
 					"x-input": "OO.ui.TextInputWidget",
 					"x-input-config": {},
-					"default": ",\\u{00A0}"
+					"x-layout": "horizontal",
+					"properties": {
+						"value": {
+							"type": "string",
+							"x-required": false,
+							"x-format-type": "custom",
+							"x-format": "text",
+							"x-input": "OO.ui.TextInputWidget",
+							"x-input-config": {},
+							"default": ","
+						},
+						"trailing_space": {
+							"type": "boolean",
+							"title": "trailing space",
+							"x-required": false,
+							"x-input": "OO.ui.ToggleSwitchWidget",
+							"x-input-config": {},
+							"default": true
+						}
+					},
+					"required": []
+				},
+				"CRUD": {
+					"type": "object",
+					"properties": {
+						"create_item": {
+							"type": "boolean",
+							"title": "create item",
+							"x-required": false,
+							"x-input": "OO.ui.ToggleSwitchWidget",
+							"x-input-config": {}
+						},
+						"edit_item": {
+							"type": "boolean",
+							"title": "edit item",
+							"x-required": false,
+							"x-input": "OO.ui.ToggleSwitchWidget",
+							"x-input-config": {}
+						},
+						"create_form": {
+							"type": "string",
+							"title": "create form",
+							"x-required": false,
+							"description": "type the name of the form used to create this item",
+							"x-format-type": "custom",
+							"x-format": "pagename",
+							"x-input": "mw.widgets.TitleInputWidget",
+							"x-input-config": {
+								"namespace": 2120
+							},
+							"x-dependency": {
+								"create_item": true
+							}
+						}
+					},
+					"x-required": false,
+					"x-layout": "default",
+					"required": []
+				},
+				"templates": {
+					"type": "object",
+					"description": "assign a template to any printout you want to render through that template",
+					"x-required": false,
+					"x-layout": "default",
+					"properties": {},
+					"required": [],
+					"additionalProperties": {
+						"type": "string",
+						"x-required": false,
+						"x-format-type": "custom",
+						"x-format": "pagename",
+						"x-input": "mw.widgets.TitleInputWidget",
+						"x-input-config": {
+							"namespace": 10
+						}
+					},
+					"x-additional-properties-ui": {
+						"label": "add printout",
+						"schema": {
+							"type": "object",
+							"x-required": false,
+							"x-layout": "default",
+							"properties": {
+								"printout": {
+									"type": "string",
+									"description": "any of the printout retrieved by the query",
+									"x-required": false,
+									"x-format-type": "custom",
+									"x-format": "text",
+									"x-input": "OO.ui.TextInputWidget",
+									"x-input-config": {}
+								}
+							},
+							"required": []
+						},
+						"popup_size": "medium"
+					}
 				}
 			},
 			"required": [],

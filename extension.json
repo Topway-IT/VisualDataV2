@@ -1,7 +1,7 @@
 {
 	"name": "VisualData",
 	"author": "thomas-topway-it",
-	"version": "2.0.5",
+	"version": "2.0.6",
 	"url": "https://www.mediawiki.org/wiki/Extension:VisualData",
 	"descriptionmsg": "VisualData-extension-desc",
 	"license-name": "GPL-2.0-or-later",
@@ -40,7 +40,8 @@
 		"VisualDataJsonDataContentHandler": "includes/content/VisualDataJsonDataContentHandler.php",
 		"VisualDataJsonDataContent": "includes/content/VisualDataJsonDataContent.php",
 		"SpecialVisualDataManage": "includes/specials/SpecialVisualDataManage.php",
-		"VisualDataApiQuery": "includes/api/VisualDataApiQuery.php"
+		"VisualDataApiQuery": "includes/api/VisualDataApiQuery.php",
+		"VisualDataApiResultActions": "includes/api/VisualDataApiResultActions.php"
 	},
 	"AutoloadNamespaces": {
 		"MediaWiki\\Extension\\VisualData\\": "includes/classes/",
@@ -60,7 +61,9 @@
 		"OutputPageParserOutput": "main",
 		"ParserFirstCallInit": "main",
 		"MediaWikiServices": "main",
-		"RejectParserCacheValue": "main",	
+		"RejectParserCacheValue": "main",
+		"PageDeleteComplete": "main",
+		"PageUndeleteComplete": "main",
 		"JsonForms::GetLatestResource": "VisualDataHooks::onJsonFormsGetLatestResource",
 		"JsonForms::FormSubmitBeforeProcess": "VisualDataHooks::onJsonFormsFormSubmitBeforeProcess",
 		"JsonForms::FormSubmitBeforeSave": "VisualDataHooks::onJsonFormsFormSubmitBeforeSave",
@@ -71,7 +74,8 @@
 		"VisualDataManageQueries": "MediaWiki\\Extension\\VisualData\\Specials\\ManageQueries"
 	},
 	"APIModules": {
-		"visualdataquery": "VisualDataApiQuery"		
+		"visualdataquery": "VisualDataApiQuery"	,
+		"visualdataresultactions": "VisualDataApiResultActions"
 	},
 	"namespaces": [
 		{
@@ -142,60 +146,48 @@
 				"style.css"
 			],
 			"dependencies": [
+				"ext.JsonForms.base"
 			],
 			"messages": [
 			]
 		},
-		"ext.VisualData.PageQueries": {
+		"ext.VisualData.ResultFormats": {
 			"position": "top",
 			"localBasePath": "resources",
 			"remoteExtPath": "VisualData/resources",
 			"scripts": [
-				"VisualDataPageQueries.js"
+				"VisualData.js",
+				"Utilities.js",
+				"VisualDataResultFormats.js"
 			],
 			"styles": [
+				"style.css"
 			],
 			"dependencies": [
 				"oojs-ui-core",
 				"oojs-ui-widgets",
-				"oojs-ui-toolbars"
+				"oojs-ui-toolbars",
+				"ext.JsonForms.pageForms"
 			],
 			"messages": [
 				"visualdata-page-query-popup-button-message"
 			]
 		},
-		"ext.VisualData.BuildQuery": {
+		"ext.VisualData.QueryBuilder": {
 			"position": "top",
 			"localBasePath": "resources",
 			"remoteExtPath": "VisualData/resources",
 			"scripts": [
+				"VisualData.js",
 				"Utilities.js",
 				"SchemaPaths.js",
 				"EnumProviders.js",
-				"VisualData.js"
+				"VisualDataQueryBuilder.js"
 			],
 			"styles": [
 			],
 			"dependencies": [
-				"ext.JsonForms.base"
-			],
-			"messages": [
-			]
-		},
-		"ext.VisualData.SchemaBuilder": {
-			"position": "top",
-			"localBasePath": "resources",
-			"remoteExtPath": "VisualData/resources",
-			"scripts": [
-				"Utilities.js",
-				"SchemaPaths.js",
-				"EnumProviders.js",
-				"VisualData.js"
-			],
-			"styles": [
-			],
-			"dependencies": [
-				"ext.JsonForms.base"
+				"ext.VisualData.Common"
 			],
 			"messages": [
 			]

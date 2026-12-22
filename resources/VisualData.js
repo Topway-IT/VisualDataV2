@@ -28,27 +28,19 @@ function VisualData() {
 	this.initialize();
 }
 
-VisualData.prototype.onAfterSubEditorConstructor = async function (editor) {
-	const jsonFormsInstance = editor.jsonFormsInstance;
-	const rootSchema = editor.options.jsoneditor.schema;
 
-	if (jsonFormsInstance.parseSchemaId(rootSchema.$id) === 'MetaSchema') {
-		if (editor.key === 'x-enum-provider') {
-			if (Array.isArray(editor.schema.enum)) {
-				editor.schema.enum.push('VisualDataQuery');
-			} else {
-				console.warn('VisualData, cannot find enum "x-enum-provider"');
-			}
-		}
+VisualData.prototype.initialize = async function () {
+	JsonForms.prototype.registerAutocompleteProvider.call(
+		null,
+		'VisualDataQuery',
+		this.VisualDataAutocomplete,
+	);
 
-		if (editor.key === 'x-autocomplete-provider') {
-			if (Array.isArray(editor.schema.enum)) {
-				editor.schema.enum.push('VisualDataQuery');
-			} else {
-				console.warn('VisualData, cannot find enum "x-autocomplete-provider"');
-			}
-		}
-	}
+	JsonForms.prototype.registerEnumProvider.call(
+		null,
+		'VisualDataQuery',
+		this.VisualDataEnum,
+	);
 };
 
 function doQuery(query, limit = null) {
@@ -178,40 +170,8 @@ VisualData.prototype.VisualDataAutocomplete = function () {
 	};
 };
 
-VisualData.prototype.initialize = async function () {
-	const enumProviders = new VisualData.EnumProviders();
-	JsonForms.prototype.registerEnumProvider.call(
-		this,
-		'VDConditionsProps',
-		enumProviders.VDConditionsProps,
-	);
-	JsonForms.prototype.registerEnumProvider.call(
-		this,
-		'VDConditionsComparator',
-		enumProviders.VDConditionsComparator,
-	);
-
-	JsonForms.registerHook(
-		'afterSubEditorConstructor',
-		this.onAfterSubEditorConstructor,
-	);
-
-	JsonForms.prototype.registerAutocompleteProvider.call(
-		null,
-		'VisualDataQuery',
-		this.VisualDataAutocomplete,
-	);
-
-	JsonForms.prototype.registerEnumProvider.call(
-		null,
-		'VisualDataQuery',
-		this.VisualDataEnum,
-	);
-};
-
 (function ($) {
 	const visualData = new VisualData();
 
 	// eslint-disable-next-line no-undef
 })(jQuery);
-

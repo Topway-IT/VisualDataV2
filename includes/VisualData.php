@@ -22,6 +22,8 @@
  */
 
 use MediaWiki\Extension\JsonForms\ParametersProcessor;
+use MediaWiki\Extension\JsonForms\SchemaUtils;
+use MediaWiki\Extension\JsonForms\TemplateRender;
 use MediaWiki\Extension\VisualData\Aliases\Html as HtmlClass;
 use MediaWiki\Extension\VisualData\Aliases\Linker as LinkerClass;
 use MediaWiki\Extension\VisualData\Aliases\Title as TitleClass;
@@ -43,7 +45,117 @@ class VisualData {
 	 */
 	public static function parserFunctionPrint( Parser $parser, ...$argv ) {
 		$parserOutput = $parser->getOutput();
+		$context = RequestContext::getMain();
+		$user = $context->getUser();
+
+		// @TODO, create separate schema
+		$formSchema = (object)[
+			'type' => 'object',
+			'properties' => (object)[
+				'schema' => (object)[
+					'type' => 'string',
+				],
+				'path' => (object)[
+					'type' => 'string',
+				],
+				'template' => (object)[
+					'type' => 'string',
+				],
+				'slot' => (object)[
+					'type' => 'string',
+					'default' => SLOT_ROLE_JSONFORMS_DATA,
+				],
+				'isHTML' => (object)[
+					'type' => 'boolean',
+					'default' => false,
+				],
+				'noparse' => (object)[
+					'type' => 'boolean',
+					'default' => false,
+				],
+				'print_scalar' => (object)[
+					'type' => 'bool',
+					'default' => false,
+				],
+				'separator' => (object)[
+					'type' => 'string',
+					'default' => ', ',
+				],
+			],
+		];
+
+		$functionReturn = static function ( $value ) {
+			return [ $value, 'noparse' => true, 'isHTML' => true ];
+		};
+
+		if ( empty( $argv[0] ) ) {
+			return $functionReturn(
+				\JsonForms::printError(
+					$parserOutput,
+					'visualdata-parserfunction-error-no-subject-name',
+				),
+			);
+		}
+
+		$titleOrID = $argv[0];
+
+		// @see \JsonForms::parserFunctionRender
+		$parametersProcessor = new ParametersProcessor( $argv, $formSchema );
+		$parametersProcessor->buildOptionsSchema();
+		$allParameters = $parametersProcessor->getOptions();
+
+		if ( !empty( $allParameters['template'] ) ) {
+			return \JsonForms::parserFunctionRender( $parser, ...$argv );
+		}
+
+		$title = ( is_numeric( $titleOrID ) ? TitleClass::newFromId( $titleOrID )
+			: TitleClass::newFromText( $titleOrID ) );
+
+		if ( !$title || !$title->isKnown() ) {
+			return $functionReturn(
+				\JsonForms::printError(
+					$parserOutput,
+					'visualdata-parserfunction-error-unknown-article',
+				),
+			);
+		}
+
+		$wikiPage = \JsonForms::getWikiPage( $title );
+
+		$slot = $allParameters['slot'];
+		$originalNamed = $parametersProcessor->getOriginalNamed();
+		if ( empty( $originalNamed['slot'] ) ) {
+			$slot = \JsonForms::getDataRole( $wikiPage );
+		}
+
+		$text = \JsonForms::getSlotText( $wikiPage, $slot );
+		$json = $text ? json_decode( $text, false ) : [];
+
+		if ( !empty( $allParameters['path'] ) ) {
+			$json = SchemaUtils::getValueByPath( $json, $allParameters['path'] );
+		}
+
+		if ( self::isArrayOfScalars( $json ) ) {
+			$json = implode( $allParameters['separator'], $json );
+		}
+
+		// can be null
+		if ( !is_scalar( $json ) && $json !== null ) {
+			return $functionReturn(
+				\JsonForms::printError(
+					$parserOutput,
+					'jsonforms-parserfunction-error-no-scalar',
+				),
+			);
+		}
 		
+		$ret = $json;
+
+		return [
+			$ret,
+			'noparse' => $allParameters['noparse'],
+			'isHTML' => $allParameters['isHTML']
+		];
 	}
 
 	/**
@@ -143,21 +255,23 @@ class VisualData {
 		
 		$isHtml = $resultPrinter->isHtml();
 
+		$containerData = $resultPrinter->getContainerData();
+
 		$parserOutput->addModules( [
 			'ext.JsonForms.infobox',
 			'ext.VisualData.Common'
 		] );
-	
+
 		if ( count( $resultPrinter->getModules() ) ) {
 			$parserOutput->addModules( $resultPrinter->getModules() );
 		}
 
 		$ret = HtmlClass::rawElement(
 			'div',
-			[
+			array_merge( $containerData, [
 				'class' => 'visualdata-page-query',
 				'data-params' => json_encode( $params )
-			],
+			] ),
 			$results
 		);
 
@@ -269,6 +383,43 @@ class VisualData {
 		// print_r($res);
 		// exit;
 		return new $class( $parser, $user, $context, $queryProcessor, $params );
+	}
+
+	/**
+	 * @param Title|MediaWiki\Title\Title $title
+	 */
+	public static function purgeArticle( $title ) {
+		// $title_->invalidateCache();
+		$wikiPage = self::getWikiPage( $title );
+		if ( $wikiPage ) {
+			$wikiPage->doPurge();
+		}
+	}
+
+	/**
+	 * @param mixed $value
+	 * @param array $options
+	 * @param bool $options['allowEmpty'] Treat `[]` as a valid array of scalars.
+	 * @return bool
+	 */
+	public static function isArrayOfScalars( $value, array $options = [] ): bool {
+		$allowEmpty = $options['allowEmpty'] ?? true;
+
+		if ( !is_array( $value ) || !\JsonForms::isList( $value ) ) {
+			return false;
+		}
+
+		if ( $value === [] ) {
+			return $allowEmpty;
+		}
+
+		foreach ( $value as $el ) {
+			if ( !is_string( $el ) && !is_int( $el ) && !is_float( $el ) && !is_bool( $el ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

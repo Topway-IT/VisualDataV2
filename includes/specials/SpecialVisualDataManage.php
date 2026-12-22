@@ -261,7 +261,7 @@ class SpecialVisualDataManage extends SpecialPage {
 				);
 
 				$out->addModules( 'ext.JsonForms.ManageSchemas' );
-				$out->addModules( 'ext.VisualData.BuildQuery' );
+				$out->addModules( 'ext.VisualData.QueryBuilder' );
 
 				\JsonForms::addJsConfigVars( $out );
 

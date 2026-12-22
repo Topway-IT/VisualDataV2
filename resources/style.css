@@ -1,3 +1,7 @@
+.visualdata-page-query .TablePager_col__actions {
+	text-align: center;
+}
+
 .visualdata-pager-table-nested {
 	border: none;
 }

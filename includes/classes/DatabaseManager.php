@@ -24,6 +24,7 @@
 
 namespace MediaWiki\Extension\VisualData;
 
+use MediaWiki\Extension\JsonForms\SchemaUtils;
 use MediaWiki\Extension\VisualData\Aliases\Title as TitleClass;
 
 class DatabaseManager {
@@ -68,8 +69,8 @@ class DatabaseManager {
 		'visualdata_props',
 		// 'visualdata_printouts',
 		'visualdata_prop_tables',
-		'visualdata_links',
-		'visualdata_links_template',
+		// 'visualdata_links',
+		// 'visualdata_links_template',
 		'visualdata_text',
 		'visualdata_textarea',
 		'visualdata_date',
@@ -247,6 +248,224 @@ class DatabaseManager {
 	}
 
 	/**
+	 * @param string $schema
+	 * @return \stdClass
+	 */
+	private function getProcessedSchema( $schema ) {
+		$title = TitleClass::newFromText( 'JsonSchema:' . $schema );
+
+		if ( !$title || !$title->exists() ) {
+			return new \stdClass();
+		}
+
+		// @TODO get revision based on schema_revision and use as a fallback
+		$wikiPage = \JsonForms::getWikiPage( $title );
+
+		if ( !$wikiPage ) {
+			return new \stdClass();
+		}
+
+		$metadata = \JsonForms::getMetadata( $wikiPage );
+
+		if (
+			!$metadata ||
+			!is_object( $metadata ) ||
+			!isset( $metadata->processedSchema )
+		) {
+			return new \stdClass();
+		}
+
+		return $metadata->processedSchema;
+	}	
+
+	/**
+	 * @param array|stdClass $source
+	 * @param string $prefix
+	 * @param string $prefixClean
+	 * @param string $separator
+	 * @param bool $leavesOnly Skip intermediate objects/arrays (default false)
+	 * @return array<string, mixed>
+	 */
+	private function flattenNested( $source, $prefix = '', $prefixClean = '', $separator = '.', $leavesOnly = false ) {
+		$result = [];
+
+		$isArray = is_array( $source );
+		foreach ( $source as $key => $value ) {
+			$newKey = $prefix === '' ? (string)$key : $prefix . $separator . $key;
+			if ( $isArray ) {
+				$cleanPath = $prefixClean;
+			} else {
+				$cleanPath = $prefixClean === ''
+					? $key
+					: $prefixClean . $separator . $key;
+			}
+
+			if ( is_object( $value ) || is_array( $value ) ) {
+				$children = self::flattenNested( $value, $newKey, $cleanPath, $separator, $leavesOnly );
+
+				// return the intermediate node only in full mode.
+				if ( !$leavesOnly ) {
+					$result[ $newKey ] = (object)[
+						'key' => $key,
+						'value' => $value,
+						'cleanPath' => $cleanPath
+					];
+				}
+
+				if ( $children !== [] ) {
+					$result += $children;
+				}
+			} else {
+				$result[ $newKey ] = (object)[
+					'key' => $key,
+					'value' => $value,
+					'cleanPath' => $cleanPath
+				];
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param WikiPage $wikiPage
+	 */
+	public function onPageUndeleteComplete( $wikiPage ) {
+		// @TODO purge queries using this page
+		$title = $wikiPage->getTitle();
+
+		$metadata = \JsonForms::getMetadata( $wikiPage );
+		if ( !isset( $metadata->slots ) || !is_object( $metadata->slots ) ) {
+			return;
+		}
+
+		$errors = [];
+		$slots = \JsonForms::getSlots( $wikiPage );
+		foreach ( $metadata->slots as $role => $data ) {
+			if ( isset( $data->jsonPaths ) ) {
+				$text = $slots[ $role ]->getContent()->getText();
+				$json = json_decode( $text, false );
+				$schemaName = $data->schema;
+
+				$structuredValue = new \stdClass();
+				$structuredValue->jsonPaths = $data->jsonPaths;
+
+				$structuredValue->schemas = $this->getProcessedSchema( $schemaName );
+				foreach ( $structuredValue->schemas as $jsonPath => $schema ) {
+					if ( isset( $schema->items ) ) {
+						$structuredValue->schemas->{$jsonPath . '.items'} = $schema->items;
+					}
+				}
+				$structuredValue->values = $values = $this->flattenNested( $json );
+
+				$cleanPaths = [];
+				foreach ( $values as $path => $value ) {
+					$cleanPaths[$path] = $value->cleanPath;
+				}
+
+				$structuredValue->cleanPaths = (object)$cleanPaths;
+				$this->recordProperties( $schemaName, $title, $structuredValue, $errors );
+			}
+		}
+	}
+
+	/**
+	 * @param int articleId
+	 */
+	public function deletePage( $articleId ) {
+		// @TODO purge queries using this page
+
+		// check if the deleted page contains data
+		// related to one or more schemas
+		$tableName = 'visualdata_schema_pages';
+		$conds = [
+			'page_id' => $articleId
+		];
+
+		$res = $this->dbr->select(
+			$tableName,
+			// fields
+			[ 'schema_id' ],
+			// where
+			$conds,
+			__METHOD__,
+			[]
+		);
+
+		$schemas = [];
+		foreach ( $res as $row ) {
+			$schemas[] = [ 'id' => $row->schema_id ];
+		}
+
+		$res = $this->dbw->delete(
+			$tableName,
+			$conds,
+			__METHOD__,
+			[]
+		);
+
+		// delete properties related to the deleted article
+		foreach ( self::$propTypes as $propType ) {
+			$tableName = "visualdata_$propType";
+
+			$res = $this->dbw->delete(
+				$tableName,
+				$conds,
+				__METHOD__,
+				[]
+			);
+		}
+	}
+
+	/**
+	 * @param array $schemas
+	 */
+	public function invalidatePagesWithQueries( $schemas = [] ) {
+		$tableName = 'visualdata_links';
+
+		foreach ( $schemas as $v ) {
+			if ( !isset( $v['id'] ) ) {
+				$schemaId = $this->getSchemaId( $v['name'] );
+				if ( !$schemaId ) {
+					continue;
+				}
+			} else {
+				$schemaId = $v['id'];
+			}
+
+			$res = $this->dbr->select(
+				$tableName,
+				[ 'page_id' ],
+				[ 'type' => 'query', 'schema_id' => $schemaId ],
+				__METHOD__,
+				[]
+			);
+
+			foreach ( $res as $row ) {
+				$title_ = TitleClass::newFromID( $row->page_id );
+				if ( $title_ && $title_->isKnown() ) {
+					\VisualData::purgeArticle( $title_ );
+
+					// *** this is not necessary, since visualdata_links
+					// already contain transclusion targets
+					// $this->invalidateTransclusionTargets( $title_ );
+				}
+			}
+		}
+	}
+
+	/**
+	 * @param Title|MediaWiki\Title\Title $title
+	 */
+	public function invalidateTransclusionTargets( $title ) {
+		$transclusionTargets = \VisualData::getTransclusionTargets( $title );
+
+		foreach ( $transclusionTargets as $title_ ) {
+			\VisualData::purgeArticle( $title_ );
+		}
+	}
+
+	/**
 	 * @param string $schemaName
 	 * @param Title|MediaWiki\Title\Title $title
 	 * @param stdClass $structuredValue
@@ -331,6 +550,9 @@ class DatabaseManager {
 		foreach ( $structuredValue->values as $path => $value ) {
 			$cleanPath = $structuredValue->cleanPaths->{$path};
 			$jsonPath = $structuredValue->jsonPaths->{$path};
+
+			// @TODO fix undefined property: stdClass::$properties.language.items
+			// when rebuilding data
 			$schema = $structuredValue->schemas->{$jsonPath};
 
 			// array items have a schema like $jsonPath.items

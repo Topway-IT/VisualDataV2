@@ -131,34 +131,22 @@ class VisualDataHooks implements
 	 * @return void
 	 */
 	public function onPageDeleteComplete( $page, $deleter, $reason, $pageID, $deletedRev, $logEntry, $archivedRevisionCount ) {
-		// @TODO
-	
-	/*
 		$databaseManager = new DatabaseManager();
-		$page = $deletedRev->getPage();
-		$title = TitleClass::newFromDBKey( $page->getDBkey() );
-		$databaseManager->deletePage( $title );
-	*/
+		$databaseManager->deletePage( $pageID );
 	}
 
-	/**
-	 * @param Title|MediaWiki\Title\Title $title
-	 * @param bool $create
-	 * @param string $comment
-	 * @param int $oldPageId
-	 * @param array $restoredPages
-	 * @return bool|void
-	 */
-	public function onArticleUndelete( $title, $create, $comment, $oldPageId, $restoredPages ) {
-		// @TODO
-	
-	/*
-		// @TODO use https://www.mediawiki.org/wiki/Manual:Hooks/PageUndeleteComplete
-		$revisionRecord = \VisualData::revisionRecordFromTitle( $title );
-		$user = RequestContext::getMain()->getUser();
-		$wikipage = \VisualData::getWikiPage( $title );
-		\VisualData::onArticleSaveOrUndelete( $user, $wikipage, $revisionRecord, true );
-	*/
+	public static function onPageUndeleteComplete( 
+		MediaWiki\Page\ProperPageIdentity $page,
+		MediaWiki\Permissions\Authority $restorer,
+		string $reason,
+		MediaWiki\Revision\RevisionRecord $restoredRev,
+		ManualLogEntry $logEntry,
+		int $restoredRevisionCount,
+		bool $created,
+		array $restoredPageIds
+	) {
+		$databaseManager = new DatabaseManager();
+		$databaseManager->onPageUndeleteComplete( $page );
 	}
 
 	/**
@@ -187,12 +175,17 @@ class VisualDataHooks implements
 		$title = $out->getTitle();
 		$user = $out->getUser();
 
-		if ( $parserOutput->getExtensionData( 'jsonforms' ) !== null ) {
-			$out->addModules( 'ext.VisualData.AskQuery' );
-		}
-		
 		if ( $parserOutput->getExtensionData( 'visualdata-queries' ) !== null ) {
-			$out->addModules( 'ext.VisualData.PageQueries' );
+			$out->addModules( 'ext.VisualData.ResultFormats' );
+		}
+
+		if (
+			!$parserOutput->getExtensionData( 'jsonforms' ) &&
+			$parserOutput->getExtensionData( 'visualdata-queries' ) !== null
+		) {
+			\JsonForms::addJsConfigVars( $out, [
+				'context' => 'visualdata-queries',
+			] );
 		}
 	}
 
@@ -210,14 +203,15 @@ class VisualDataHooks implements
 			return;
 		}
 
-		if ( $title && $title->isSpecial( 'JsonFormsManage' ) ) {
-			$outputPage->addModules( 'ext.VisualData.SchemaBuilder' );
+		if ( $title->isSpecial( 'JsonFormsManage' ) ) {
+			$outputPage->addModules( 'ext.VisualData.QueryBuilder' );
 		}
 
-		if ( $title &&
-			( $title->isSpecial( 'JsonFormsManage' ) || $title->isSpecial( 'JsonForms' ) )
+		if ( 
+			$title->isSpecial( 'JsonFormsManage' ) ||
+			$title->isSpecial( 'JsonForms' )
 		) {
-			$outputPage->addModules( 'ext.VisualData.BuildQuery' );
+			$outputPage->addModules( 'ext.VisualData.ResultFormats' );
 		}
 		
 		$articleUrl = $title->getLocalURL();

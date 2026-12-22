@@ -25,6 +25,7 @@
 namespace MediaWiki\Extension\VisualData\ResultPrinters;
 
 use MediaWiki\Extension\JsonForms\InfoboxRender;
+use MediaWiki\Extension\JsonForms\TemplateRender;
 use MediaWiki\Extension\VisualData\ResultPrinter;
 use MediaWiki\MediaWikiServices;
 
@@ -38,6 +39,9 @@ class TableResultPrinter extends ResultPrinter {
 			
 	/** @var InfoboxRender */
 	public $infoboxRender;
+			
+	/** @var TemplateRender */
+	public $templateRender;
 
 	/** @var int */
 	public $count;
@@ -58,8 +62,22 @@ class TableResultPrinter extends ResultPrinter {
 
 		$method = ( $this->params['table']['mode'] === 'repeat' ?  'getResults' : 'getResultsTree' );
 		$results = $this->queryProcessor->$method();
-		
+
+		$this->setContainerData( $results );
+
 		return $this->processResults( $results );
+	}
+
+	/**
+	 * @param array $results
+	 */
+	public function setContainerData( $results ) {
+		$rows = [];
+		foreach ( $results as $value ) {
+			$rows[] = $value['title']->isKnown() ? $value['title']->getID() : 0;
+		}
+
+		$this->containerData['data-rows'] = json_encode( $rows );
 	}
 
 	/**
@@ -93,6 +111,9 @@ class TableResultPrinter extends ResultPrinter {
 		}
 		$this->infoboxRender = $infoboxRender;
 
+		$this->templateRender = new TemplateRender( $this->user, $title, $parameters );
+		$this->templateRender->setParser( $this->parser );
+
 		$linkRenderer = MediaWikiServices::getInstance()
 			->getLinkRendererFactory()
 			->create();
@@ -104,5 +125,5 @@ class TableResultPrinter extends ResultPrinter {
 
 		return $pager->getFullOutput();
 	}
-	
+
 }

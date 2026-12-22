@@ -133,6 +133,13 @@ class TableResultPrinterPager extends TablePager {
 			$ret[ '_categories'] = 'categories';
 		}
 
+		if (
+			!$this->parentClass->isNestedTable &&
+			$this->parentClass->params['table']['CRUD']['edit_item']
+		) {
+			$ret[ '_actions'] = 'actions';
+		}
+
 		return $ret;
 	}
 
@@ -147,29 +154,70 @@ class TableResultPrinterPager extends TablePager {
 		$row = $this->mCurrentRow;
 		$dataRow = $this->parentClass->results[$this->currentIndex];
 
-		if ( $field === '_title' ) {
-			$linkRenderer = $this->getLinkRenderer();
+		$layout = $this->parentClass->params['table']['layout'] ?? 'standard';
+		$separator = $this->parentClass->params['table']['separator']['value'];
+		if ( $this->parentClass->params['table']['separator']['trailing_space'] ) {
+			$separator .= ' ';
+		}
+		
+		$templates = $this->parentClass->params['table']['templates'];
 
-			return $linkRenderer->makeLink(
-				$dataRow['title'],
-				$dataRow['title']->getFullText()
+		if ( is_array( $templates ) && !empty( $templates[$field] ) ) {
+			$template = $templates[$field];
+			$value = $this->parentClass->templateRender->render( $value, $template );
+			return $this->parentClass->templateRender::recursiveTagParseFully(
+				$this->parentClass->parser,
+				$value
 			);
 		}
 
-		if ( $field === '_categories' ) {
-			$linkRenderer = $this->getLinkRenderer();
+		if ( $layout !== 'OOUI' ) {
+			return $this->formatValueDefault( $field, $value, $dataRow, $separator );
+		}
 
+		// OOUI layout
+
+		if ( $field === '_title' ) {
+			$schemaInfo = [ 'x-format' => 'pagename' ];
+			return $this->parentClass->infoboxRender->formatValue( $dataRow['title']->getFullText(), $schemaInfo );
+		}
+
+		if ( $field === '_categories' ) {
 			if ( !empty( $dataRow['categories'] ) && is_array( $dataRow['categories'] ) ) {
-				$categoryLinks = [];
-				foreach ( $dataRow['categories'] as $category ) {
-					$categoryTitle = TitleClass::makeTitle( NS_CATEGORY, $category );
-					$categoryLinks[] = $linkRenderer->makeLink(
-						$categoryTitle,
-						$categoryTitle->getText()
-					);
+				$schemaInfo = [ 'x-format' => 'category' ];
+				$items = '';
+				foreach ( $dataRow['categories'] as $item ) {
+					$formatted = $this->parentClass->infoboxRender->formatValue( $item, $schemaInfo );
+					$items .= $formatted;
 				}
-				$value .= ' ' . implode( ', ', $categoryLinks );
+				return $items;
 			}
+		}
+
+		if ( $field === '_actions' ) {
+			$buttonGroup = new \OOUI\ButtonGroupWidget( [
+				'infusable' => true,
+			] );
+
+			$items = [];
+			if ( $this->parentClass->params['table']['CRUD']['edit_item'] ) {
+				$items[] = new \OOUI\ButtonWidget( [
+					'infusable' => true,
+					'icon' => 'edit',
+					'framed' => false,
+					'classes' => [ 'visualdata-result-printer-table-actions' ],
+					'flags' => [ 'progressive', 'primary' ],
+					'data' => [
+						'action' => 'edit',
+						'index' => $this->currentIndex,
+						'pageid' => $dataRow['title']->getID()
+					]
+				] );
+			}
+
+			$buttonGroup->addItems( $items );
+
+			return (string)$buttonGroup;
 		}
 
 		$processedSchema = $this->parentClass->getProcessedSchema();
@@ -185,39 +233,98 @@ class TableResultPrinterPager extends TablePager {
 				// log error
 			}
 			$schema = $processedSchema[$jsonPath];
-
 		} else {
 			$schema = $this->parentClass->schemaEntryForPrintout( $field );
 			// log error
 		}
 
-		// @TODO use metaschema data
-		// $schema = $this->parentClass->queryProcessor->schemaEntryForPrintout( $field );
-		if ( $this->isArrayOfScalars( $value ) ) {
-			// $schemaInfo = $this->parentClass->schemaEntryForPrintout( $field );
+		if ( \VisualData::isArrayOfScalars( $value ) ) {
 			$schemaInfo = $schema['items'] ?? $schema;
 			if ( $schemaInfo ) {
 				$items = '';
 				foreach ( $value as $item ) {
-					$formatted = $this->parentClass->infoboxRender->formatValue( $item, $schemaInfo );
-					// $items .= HtmlClass::rawElement( 'li', [], $formatted );
-					$items .= $formatted;
+					$items .= $this->parentClass->infoboxRender->formatValue( $item, $schemaInfo );
 				}
-				// $value = HtmlClass::rawElement( 'ul', [ 'class' => 'value-scalar-list' ], $items );
-				$value = $items;
-			} else {
-				$value = implode( $this->$parentClass->params['table']['separator'] ?? ', ', $value );
+				return $items;
 			}
 
-		} elseif ( is_array( $value ) || is_object( $value ) ) {
-			$value = $this->printNestedTable( $value, $row, $field );
+			return implode( $separator, $value );
+		}
 
-		} else {
-			// $schemaInfo = $this->parentClass->schemaEntryForPrintout( $field );
-			$schemaInfo = $schema['items'] ?? $schema;
-			if ( $schemaInfo ) {
-				$value = $this->parentClass->infoboxRender->formatValue( $value, $schemaInfo );
+		if ( is_array( $value ) || is_object( $value ) ) {
+			return $this->printNestedTable( $value, $row, $field );
+		}
+
+		$schemaInfo = $schema['items'] ?? $schema;
+		if ( $schemaInfo ) {
+			return $this->parentClass->infoboxRender->formatValue( $value, $schemaInfo );
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Plain-text rendering for the 'default' layout.
+	 * No infoboxRender->formatValue(), no OOUI widgets.
+	 * Links use the LinkRenderer; list values are joined with $separator.
+	 */
+	protected function formatValueDefault( $field, $value, $dataRow, $separator ) {
+		$linkRenderer = $this->getLinkRenderer();
+
+		if ( $field === '_title' ) {
+			return $linkRenderer->makeLink(
+				$dataRow['title'],
+				$dataRow['title']->getFullText()
+			);
+		}
+
+		if ( $field === '_categories' ) {
+			if ( empty( $dataRow['categories'] ) || !is_array( $dataRow['categories'] ) ) {
+				return '';
 			}
+			$categoryLinks = [];
+			foreach ( $dataRow['categories'] as $category ) {
+				$categoryTitle = TitleClass::makeTitle( NS_CATEGORY, $category );
+				$categoryLinks[] = $linkRenderer->makeLink(
+					$categoryTitle,
+					$categoryTitle->getText()
+				);
+			}
+			return implode( $separator, $categoryLinks );
+		}
+
+		if ( $field === '_actions' ) {
+			$buttonGroup = new \OOUI\ButtonGroupWidget( [
+				'infusable' => true,
+			] );
+
+			$items = [];
+			if ( $this->parentClass->params['table']['CRUD']['edit_item'] ) {
+				$items[] = new \OOUI\ButtonWidget( [
+					'infusable' => true,
+					'icon' => 'edit',
+					'framed' => false,
+					'classes' => [ 'visualdata-result-printer-table-actions' ],
+					'flags' => [ 'progressive', 'primary' ],
+					'data' => [
+						'action' => 'edit',
+						'index' => $this->currentIndex,
+						'pageid' => $dataRow['title']->isKnown() ? $dataRow['title']->getID() : 0
+					]
+				] );
+			}
+
+			$buttonGroup->addItems( $items );
+
+			return (string)$buttonGroup;
+		}
+
+		if ( \VisualData::isArrayOfScalars( $value ) ) {
+			return implode( $separator, $value );
+		}
+
+		if ( is_array( $value ) || is_object( $value ) ) {
+			return $this->printNestedTable( $value, $this->mCurrentRow, $field );
 		}
 
 		return $value;
@@ -306,32 +413,6 @@ class TableResultPrinterPager extends TablePager {
 	}
 
 	/**
-	 * @param mixed $value
-	 * @param array $options
-	 * @param bool $options['allowEmpty'] Treat `[]` as a valid array of scalars.
-	 * @return bool
-	 */
-	public function isArrayOfScalars( $value, array $options = [] ): bool {
-		$allowEmpty = $options['allowEmpty'] ?? true;
-
-		if ( !is_array( $value ) || !\JsonForms::isList( $value ) ) {
-			return false;
-		}
-
-		if ( $value === [] ) {
-			return $allowEmpty;
-		}
-
-		foreach ( $value as $el ) {
-			if ( !is_string( $el ) && !is_int( $el ) && !is_float( $el ) && !is_bool( $el ) ) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
-	/**
 	 * @inheritDoc
 	 */
 	public function reallyDoQuery( $offset, $limit, $order ) {
@@ -368,23 +449,23 @@ class TableResultPrinterPager extends TablePager {
 		}
 
 		$offset = (int)( $this->parentClass->params['offset'] ?? 0 );
-		$count  = (int)( $this->parentClass->count ?? 0 );
-		$limit  = (int)$this->mLimit;
+		$count = (int)( $this->parentClass->count ?? 0 );
+		$limit = (int)$this->mLimit;
 
 		$prevOffset = max( 0, $offset - $limit );
 		$nextOffset = $offset + $limit;
 		$lastOffset = max( 0, $count - $limit );
 
-		$prev  = $this->mIsFirst ? false : [ 'offset' => $prevOffset ];
-		$next  = $this->mIsLast  ? false : [ 'offset' => $nextOffset ];
+		$prev = $this->mIsFirst ? false : [ 'offset' => $prevOffset ];
+		$next = $this->mIsLast  ? false : [ 'offset' => $nextOffset ];
 		$first = $this->mIsFirst ? false : [ 'offset' => 0 ];
-		$last  = $this->mIsLast  ? false : [ 'offset' => $lastOffset ];
+		$last = $this->mIsLast  ? false : [ 'offset' => $lastOffset ];
 
 		return [
-			'prev'  => $prev,
-			'next'  => $next,
+			'prev' => $prev,
+			'next' => $next,
 			'first' => $first,
-			'last'  => $last,
+			'last' => $last,
 		];
 	}
 
@@ -397,15 +478,15 @@ class TableResultPrinterPager extends TablePager {
 		$numRows = $res->numRows();
 
 		$offset = (int)( $this->parentClass->params['offset'] ?? 0 );
-		$count  = (int)( $this->parentClass->count ?? 0 );
+		$count = (int)( $this->parentClass->count ?? 0 );
 
 		$this->mIsFirst = ( $offset <= 0 );
-		$this->mIsLast  = ( $offset + $numRows >= $count );
+		$this->mIsLast = ( $offset + $numRows >= $count );
 
 		$this->mFirstShown = $numRows ? [ (string)$offset ] : [];
-		$this->mLastShown  = $numRows ? [ (string)( $offset + $numRows ) ] : [];
+		$this->mLastShown = $numRows ? [ (string)( $offset + $numRows ) ] : [];
 		$this->mPastTheEndIndex = [];
-		$this->mPastTheEndRow   = null;
+		$this->mPastTheEndRow = null;
 	}
 
 	/**
@@ -414,13 +495,17 @@ class TableResultPrinterPager extends TablePager {
 	 */
 	protected function mockupResults() {
 		$data = $this->parentClass->results;
-		
+
 		$ret = [];
+		foreach ( $data as $value ) {
+			$ret[] = $value['data'];
+		}
+/*
 		if ( !$this->parentClass->isNestedTable ) {
 			foreach ( $data as $value ) {
-				if ( $value['title']->isSpecial( 'Badtitle' ) ) {
-					continue;
-				}
+				// if ( $value['title']->isSpecial( 'Badtitle' ) ) {
+				// 	continue;
+				// }
 				$ret[] = $value['data'];
 			}
 
@@ -429,7 +514,7 @@ class TableResultPrinterPager extends TablePager {
 				$ret[] = $value['data'];
 			}
 		}
-
+*/
 		return new FakeResultWrapper( $ret );
 	}
 

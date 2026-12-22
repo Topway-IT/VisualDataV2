@@ -1762,7 +1762,7 @@ class QueryProcessor {
 			$categories = [];
 			$pageId = $row['page_id'];
 			unset( $row['page_id'] );
-
+			
 			$metadata = [
 				// 'pathToCleanpath' => [],
 				// 'pathToJsonPath' => []
@@ -1771,6 +1771,9 @@ class QueryProcessor {
 
 			if ( !array_key_exists( $pageId, $titles ) ) {
 				$title = TitleClass::newFromID( $pageId );
+				if ( !$title || !$title->isKnown() ) {
+					$title = $badTitle;
+				}
 				$titles[ $pageId ] = [ $title, $permissionManager->userCan( 'read', $this->user, $title ) ];
 			}
 			[ $title, $canRead ] = $titles[ $pageId ];

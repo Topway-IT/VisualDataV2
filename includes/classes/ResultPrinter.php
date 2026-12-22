@@ -66,6 +66,9 @@ class ResultPrinter {
 	/** @var array */
 	public $modules = [];
 
+	/** @var array */
+	public $containerData = [];
+
 	/**
 	 * @param Parser $parser
 	 * @param User $user
@@ -215,6 +218,13 @@ class ResultPrinter {
 	 */
 	public function getCount() {
 		return $this->queryProcessor->getCount();
+	}
+
+	/**
+	 * @return int
+	 */
+	public function getContainerData() {
+		return $this->containerData;
 	}
 
 	/**
